@@ -228,9 +228,9 @@ func (c *httpnetDNSProviderSolver) CleanUp(ch *v1alpha1.ChallengeRequest) error 
 // client that can be used to fetch resources from the Kubernetes API, e.g.
 // Secret resources containing credentials used to authenticate with DNS
 // provider accounts.
-// The stopCh can be used to handle early termination of the webhook, in cases
+// The stopCh (_) can be used to handle early termination of the webhook, in cases
 // where a SIGTERM or similar signal is sent to the webhook process.
-func (c *httpnetDNSProviderSolver) Initialize(kubeClientConfig *rest.Config, stopCh <-chan struct{}) error {
+func (c *httpnetDNSProviderSolver) Initialize(kubeClientConfig *rest.Config, _ <-chan struct{}) error {
 
 	k8sclient, err := kubernetes.NewForConfig(kubeClientConfig)
 	if err != nil {
