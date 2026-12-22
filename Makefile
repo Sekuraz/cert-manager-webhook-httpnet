@@ -7,7 +7,7 @@ IMAGE_TAG := latest
 
 OUT := $(shell pwd)/_out
 
-KUBEBUILDER_VERSION=1.28.0
+KUBEBUILDER_VERSION=1.37.0
 
 HELM_FILES := $(shell find deploy/httpnet-webhook)
 
@@ -36,10 +36,10 @@ rendered-manifest.yaml: $(OUT)/rendered-manifest.yaml
 
 $(OUT)/rendered-manifest.yaml: $(HELM_FILES) | $(OUT)
 	helm template \
-	    --name example-webhook \
-            --set image.repository=$(IMAGE_NAME) \
-            --set image.tag=$(IMAGE_TAG) \
-            deploy/httpnet-webhook > $@
+	    example-webhook \
+	    --set image.repository=$(IMAGE_NAME) \
+	    --set image.tag=$(IMAGE_TAG) \
+	    deploy/httpnet-webhook > $@
 
 _test $(OUT) _test/kubebuilder-$(KUBEBUILDER_VERSION)-$(OS)-$(ARCH):
 	mkdir -p $@
