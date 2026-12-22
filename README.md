@@ -1,63 +1,98 @@
-<p align="center">
-  <img src="https://raw.githubusercontent.com/cert-manager/cert-manager/d53c0b9270f8cd90d908460d69502694e1838f5f/logo/logo-small.png" height="256" width="256" alt="cert-manager project logo" />
-</p>
+# cert-manager-webhook-httpnet
 
-# ACME webhook example
+An [ACME DNS01 solver](https://cert-manager.io/docs/configuration/acme/dns01/)
+[webhook](https://cert-manager.io/docs/configuration/acme/dns01/webhook/) for
+[cert-manager](https://cert-manager.io) that manages the challenge TXT records
+via the [http.net](https://www.http.net/) DNS API (the API is compatible with
+hosting.de, so both providers work).
 
-The ACME issuer type supports an optional 'webhook' solver, which can be used
-to implement custom DNS01 challenge solving logic.
+cert-manager calls the webhook to present and clean up the
+`_acme-challenge` TXT records during certificate issuance. The webhook talks
+to the http.net DNS API (`https://partner.http.net/api/dns/v1/json`) using
+an API token stored in a Kubernetes Secret.
 
-This is useful if you need to use cert-manager with a DNS provider that is not
-officially supported in cert-manager core.
+## How it works
 
-## Why not in core?
+- The solver is registered under the group name `httpnet.sekuraz.net`
+  (configurable in the chart values) with the solver name `httpnet`.
+- On `Present` it looks up the zone containing the challenge domain, adds
+  the TXT record and tolerates duplicates (re-Present is a no-op).
+- On `CleanUp` it deletes the TXT record and tolerates an already deleted
+  record.
+- The API token is read from a Secret in the namespace the webhook runs in.
+  The webhook's service account is granted read access to Secrets in that
+  namespace only.
 
-As the project & adoption has grown, there has been an influx of DNS provider
-pull requests to our core codebase. As this number has grown, the test matrix
-has become un-maintainable and so, it's not possible for us to certify that
-providers work to a sufficient level.
+## Installation
 
-By creating this 'interface' between cert-manager and DNS providers, we allow
-users to quickly iterate and test out new integrations, and then packaging
-those up themselves as 'extensions' to cert-manager.
-
-We can also then provide a standardised 'testing framework', or set of
-conformance tests, which allow us to validate that a DNS provider works as
-expected.
-
-## Creating your own webhook
-
-Webhook's themselves are deployed as Kubernetes API services, in order to allow
-administrators to restrict access to webhooks with Kubernetes RBAC.
-
-This is important, as otherwise it'd be possible for anyone with access to your
-webhook to complete ACME challenge validations and obtain certificates.
-
-To make the set up of these webhook's easier, we provide a template repository
-that can be used to get started quickly.
-
-When implementing your webhook, you should set the `groupName` in the
-[values.yml](deploy/example-webhook/values.yaml) of your chart to a domain name that 
-you - as the webhook-author - own. It should not need to be adjusted by the users of
-your chart.
-
-### Creating your own repository
-
-### Running the test suite
-
-All DNS providers **must** run the DNS01 provider conformance testing suite,
-else they will have undetermined behaviour when used with cert-manager.
-
-**It is essential that you configure and run the test suite when creating a
-DNS01 webhook.**
-
-An example Go test file has been provided in [main_test.go](https://github.com/cert-manager/webhook-example/blob/master/main_test.go).
-
-You can run the test suite with:
+The webhook is deployed with the Helm chart in
+[deploy/httpnet-webhook](deploy/httpnet-webhook), see the
+[chart README](deploy/httpnet-webhook/README.md) for all values:
 
 ```bash
-$ TEST_ZONE_NAME=example.com. make test
+helm install httpnet-webhook deploy/httpnet-webhook
 ```
 
-The example file has a number of areas you must fill in and replace with your
-own options in order for tests to pass.
+Create the API token Secret in the namespace the webhook runs in:
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: httpnet-credentials
+  namespace: httpnet-webhook
+stringData:
+  token: "<http.net API token>"
+```
+
+Then reference the solver from an `Issuer` or `ClusterIssuer`:
+
+```yaml
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: example-issuer
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: example-issuer-account-key
+    solvers:
+      - dns01:
+          webhook:
+            groupName: httpnet.sekuraz.net
+            solverName: httpnet
+            config:
+              secret: httpnet-credentials
+              key: token
+```
+
+`config.secret` is the name of the token Secret in the webhook namespace
+and `config.key` is the data key inside that Secret.
+
+## Container image
+
+The image is built and pushed to `ghcr.io/sekuraz/cert-manager-webhook-httpnet`
+by the GitHub Actions workflow in
+[.github/workflows/docker-build.yaml](.github/workflows/docker-build.yaml)
+on every push. Locally it can be built with `make build` (podman).
+
+## Development
+
+The DNS01 provider conformance test suite runs against a real http.net
+zone. Set up the credentials in `testdata/httpnet-solver/secret.yaml` (not
+committed, see `.gitignore`) and run:
+
+```bash
+TEST_ZONE_NAME=example.com. make test
+```
+
+`make test` downloads the required kubebuilder test tools automatically.
+Other useful targets: `make build` (container image) and
+`make rendered-manifest.yaml` (render the Helm chart).
+
+The `lego/` directory contains a copy of the
+[hosting.de provider](https://github.com/go-acme/lego/tree/master/providers/dns)
+from the [lego](https://github.com/go-acme/lego) library, adapted for
+http.net (base URL) and kept in sync with upstream. The webhook's
+`Present`/`CleanUp` logic in `main.go` mirrors the upstream provider.
