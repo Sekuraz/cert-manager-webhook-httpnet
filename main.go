@@ -203,22 +203,6 @@ func (c *httpnetDNSProviderSolver) CleanUp(ch *v1alpha1.ChallengeRequest) error 
 	}
 
 	return nil
-
-	//klog.Infof("Deleting DNS record: %s with key '%s'", ch.ResolvedFQDN, ch.Key)
-	//
-	//legoError := provider.CleanUp(fqdn, "", ch.Key)
-	//
-	//if legoError != nil {
-	//	if strings.Contains(legoError.Error(), "does not exist") {
-	//		klog.Infof("DNS record already deleted: %s", ch.ResolvedFQDN)
-	//		return nil
-	//	}
-	//
-	//	klog.Warningf("Error deleting DNS record: %s", legoError)
-	//} else {
-	//	klog.Infof("Deleted DNS record: %s", ch.ResolvedFQDN)
-	//}
-	//return legoError
 }
 
 // Initialize will be called when the webhook first starts.
